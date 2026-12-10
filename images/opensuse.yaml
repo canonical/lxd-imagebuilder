@@ -447,6 +447,13 @@ actions:
 - trigger: post-packages
   action: |-
     #!/bin/sh
+    systemctl enable wicked.service
+  releases:
+  - tumbleweed
+
+- trigger: post-packages
+  action: |-
+    #!/bin/sh
     set -eux
 
     # Have the sysconfig network renderer support openSUSE Tumbleweed
