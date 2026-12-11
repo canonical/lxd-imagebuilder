@@ -29,9 +29,17 @@ def main():
     parser.add_argument("source", type=Path, help="previous published payload")
     parser.add_argument("target", type=Path, help="new published payload")
     parser.add_argument("patch", type=Path, help="path for the new vcdiff file")
+    parser.add_argument("--level", type=int, choices=range(10), default=9, help="xdelta3 compression level")
+    parser.add_argument("--source-window", type=int, help="xdelta3 source window in bytes")
     args = parser.parse_args()
 
-    encode = timed_run(["xdelta3", "-e", "-9", "-s", args.source, args.target, args.patch])
+    options = ["-e", f"-{args.level}"]
+    if args.source_window is not None:
+        if args.source_window <= 0:
+            parser.error("--source-window must be positive")
+        options.extend(["-B", str(args.source_window)])
+
+    encode = timed_run(["xdelta3", *options, "-s", args.source, args.target, args.patch])
     with tempfile.TemporaryDirectory(dir=args.patch.parent) as scratch:
         decoded = Path(scratch) / "decoded"
         decode = timed_run(["xdelta3", "-d", "-s", args.source, args.patch, decoded])
@@ -42,6 +50,7 @@ def main():
         raise ValueError(f"Reconstructed SHA-256 {reconstructed} differs from {target_digest}")
 
     print(json.dumps({
+        "encode_options": options,
         "source": str(args.source),
         "source_sha256": sha256(args.source),
         "target": str(args.target),
