@@ -22,6 +22,14 @@ are calculated and, if necessary, delta files are generated.
 The final product catalog is generated in `streams/<stream_version>/<stream>.json` and the index
 file in `streams/<stream_version>/index.json`.
 
+For a VM delta whose previous `disk.qcow2` exceeds 64 MiB, the maintainer uses `xdelta3`
+level 3 and a 256 MiB source window to find matching bytes farther apart on disk.
+The first newly generated delta can use an existing published `disk.qcow2` as its base.
+Smaller VM sources and SquashFS use level 9 with the default `xdelta3` source window.
+
+The larger search used about 450 MiB of peak memory per encoder on a 1.2 GB
+desktop image. Use `--workers` to limit concurrent encoders on the publishing host.
+
 ## Checksum verification
 
 If a specific version contains a `SHA256SUMS` file, checksums are parsed from it, and compared
