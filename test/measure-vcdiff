@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Measure a Simple Streams delta and verify the client's reconstruction."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+
+def timed_run(args):
+    start = time.monotonic()
+    subprocess.run(args, check=True)
+    return round(time.monotonic() - start, 3)
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="previous published payload")
+    parser.add_argument("target", type=Path, help="new published payload")
+    parser.add_argument("patch", type=Path, help="path for the new vcdiff file")
+    args = parser.parse_args()
+
+    encode = timed_run(["xdelta3", "-e", "-9", "-s", args.source, args.target, args.patch])
+    with tempfile.TemporaryDirectory(dir=args.patch.parent) as scratch:
+        decoded = Path(scratch) / "decoded"
+        decode = timed_run(["xdelta3", "-d", "-s", args.source, args.patch, decoded])
+        reconstructed = sha256(decoded)
+
+    target_digest = sha256(args.target)
+    if reconstructed != target_digest:
+        raise ValueError(f"Reconstructed SHA-256 {reconstructed} differs from {target_digest}")
+
+    print(json.dumps({
+        "source": str(args.source),
+        "source_sha256": sha256(args.source),
+        "target": str(args.target),
+        "target_sha256": target_digest,
+        "reconstructed_sha256": reconstructed,
+        "full_bytes": args.target.stat().st_size,
+        "patch_bytes": args.patch.stat().st_size,
+        "encode_s": encode,
+        "decode_s": decode,
+    }))
+
+
+if __name__ == "__main__":
+    main()
