@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -370,7 +371,7 @@ func buildProductCatalog(ctx context.Context, rootDir string, streamVersion stri
 						outputPath := filepath.Join(rootDir, productRelPath, targetVerName, deltaName)
 
 						// Ensure source path exists.
-						_, err := os.Stat(sourcePath)
+						sourceInfo, err := os.Stat(sourcePath)
 						if err != nil {
 							if errors.Is(err, os.ErrNotExist) {
 								// Source does not exist. Skip..
@@ -381,10 +382,8 @@ func buildProductCatalog(ctx context.Context, rootDir string, streamVersion stri
 							return
 						}
 
-						// -e compress
-						// -9 compression level (0 no-compression -> 9 max-compression)
-						// -s source
-						cmd := exec.CommandContext(ctx, "xdelta3", "-e", "-9", "-s", sourcePath, targetPath, outputPath)
+						args := append(deltaEncodingArgs(item.Ftype, sourceInfo.Size()), "-s", sourcePath, targetPath, outputPath)
+						cmd := exec.CommandContext(ctx, "xdelta3", args...)
 						cmd.Stdout = os.Stdout
 						cmd.Stderr = os.Stderr
 
@@ -441,6 +440,16 @@ func buildProductCatalog(ctx context.Context, rootDir string, streamVersion stri
 	wg.Wait()
 
 	return catalog, nil
+}
+
+func deltaEncodingArgs(itemType string, sourceSize int64) []string {
+	// QCOW2 clusters can move beyond xdelta3's default 64 MiB source window.
+	// Level 3 limits the memory each worker spends searching the larger window.
+	if itemType == stream.ItemTypeDiskKVM && sourceSize > 64<<20 {
+		return []string{"-e", "-3", "-B", strconv.Itoa(256 << 20)}
+	}
+
+	return []string{"-e", "-9"}
 }
 
 // DiffProducts is a helper function that compares two product maps and returns
