@@ -17,6 +17,14 @@ import (
 	"github.com/canonical/lxd-imagebuilder/simplestream-maintainer/testutils"
 )
 
+func TestDeltaEncodingArgs(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, []string{"-e", "-9"}, deltaEncodingArgs(stream.ItemTypeDiskKVM, 64<<20))
+	require.Equal(t, []string{"-e", "-3", "-B", "268435456"}, deltaEncodingArgs(stream.ItemTypeDiskKVM, (64<<20)+1))
+	require.Equal(t, []string{"-e", "-9"}, deltaEncodingArgs(stream.ItemTypeSquashfs, 512<<20))
+}
+
 func TestBuildIndex(t *testing.T) {
 	t.Parallel()
 
