@@ -33,3 +33,38 @@ source and target SHA-256 values. Sizes are decimal MB.
 On Noble, level 9 with the same wider window produced a 573.68 MB patch
 at 835 MiB peak encoder RSS. Level 3 used 451 MiB. The original encoder
 used 259 MiB. The client used about 100 MiB to decode the new patch.
+
+## Earlier QCOW2 geometry experiment
+
+Use two consecutive images from the same architecture, variant and release.
+Keep the original basenames in separate directories. Verify both downloads
+against their Simple Streams SHA-256 values. For the Debian 12 amd64 default
+VM pair of December 10–11, 2026, the serials were `20261210_0343` and
+`20261211_0343`. Their payload SHA-256 values were
+`67f1a353268de59776537222059755a6fb4cf614103a2718aa6856774cafa818`
+and `ae8f80a7cfeba5b71bc497d0a7b7d8704629e92571d242105eafca2cc98464d1`.
+
+With the old and new published files under `A/` and `B/`, run the following
+from the repository root on a machine with QEMU, xdelta3 and Python 3.
+These conversions hold every guest-visible sector fixed. For a builder
+comparison, capture its unmounted raw disks and convert them with `-f raw`.
+
+```sh
+mkdir -p candidate/A candidate/B
+for day in A B; do
+    timeout 900s qemu-img convert -f qcow2 -O qcow2 -c -o cluster_size=4096 \
+        "$day/disk.qcow2" "candidate/$day/disk.qcow2"
+    timeout 900s qemu-img compare -f qcow2 -F qcow2 \
+        "$day/disk.qcow2" "candidate/$day/disk.qcow2"
+done
+timeout 900s test/measure-vcdiff A/disk.qcow2 B/disk.qcow2 current.vcdiff
+timeout 900s test/measure-vcdiff A/disk.qcow2 candidate/B/disk.qcow2 first.vcdiff
+timeout 900s test/measure-vcdiff candidate/A/disk.qcow2 candidate/B/disk.qcow2 daily.vcdiff
+```
+
+Multiply the full-request count by the new full size, and the delta-request
+count by the patch size. Add the two to estimate download traffic. Model
+the first update separately because its source uses the old cluster size.
+With the original encoder the public Debian pair gave 172.40 MB for the current patch, 349.73 MB
+for the first update, and 21.54 MB for the next candidate-format update of
+the same content. The new full payload grew from 374.76 MB to 402.09 MB.
