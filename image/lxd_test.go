@@ -1,6 +1,7 @@
 package image
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log"
@@ -35,6 +36,11 @@ var lxdDef = shared.Definition{
 }
 
 func setupLXD(t *testing.T) (*LXDImage, string) {
+	def := lxdDef
+	def.SetDefaults()
+	err := def.Validate()
+	require.NoError(t, err)
+
 	cacheDir, err := os.MkdirTemp(os.TempDir(), "lxd-imagebuilder-test-")
 	require.NoError(t, err)
 
@@ -44,7 +50,7 @@ func setupLXD(t *testing.T) (*LXDImage, string) {
 	err = os.MkdirAll(filepath.Join(cacheDir, "templates"), 0755)
 	require.NoError(t, err)
 
-	image := NewLXDImage(context.TODO(), cacheDir, "", cacheDir, lxdDef)
+	image := NewLXDImage(context.TODO(), cacheDir, "", cacheDir, def)
 
 	fail := true
 	defer func() {
@@ -55,12 +61,7 @@ func setupLXD(t *testing.T) (*LXDImage, string) {
 
 	// Check cache directory
 	require.Equal(t, cacheDir, image.cacheDir)
-	require.Equal(t, lxdDef, image.definition)
-
-	lxdDef.SetDefaults()
-
-	err = lxdDef.Validate()
-	require.NoError(t, err)
+	require.Equal(t, def, image.definition)
 
 	fail = false
 	return image, cacheDir
@@ -82,6 +83,11 @@ func testLXDBuildSplitImage(t *testing.T, image *LXDImage) {
 	require.FileExists(t, "rootfs.squashfs")
 	require.Equal(t, "rootfs.squashfs", filepath.Base(rootfsFile))
 	require.Equal(t, "lxd.tar.xz", filepath.Base(imageFile))
+
+	var info bytes.Buffer
+	err = shared.RunCommand(t.Context(), nil, &info, "unsquashfs", "-s", rootfsFile)
+	require.NoError(t, err)
+	require.Contains(t, info.String(), "Filters selected: x86")
 
 	os.Remove("lxd.tar.xz")
 	os.Remove("rootfs.squashfs")
