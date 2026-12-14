@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -149,6 +150,11 @@ func (l *LXDImage) Build(unified bool, compression string, vm bool) (string, str
 				args = append(args, "-comp", compression, "-Xcompression-level", strconv.Itoa(*level))
 			} else {
 				args = append(args, "-comp", compression)
+			}
+
+			// For x86 binaries, let xz try the branch filter and keep the smaller encoding per block.
+			if compression == "xz" && slices.Contains([]string{"i686", "x86_64"}, l.definition.Image.ArchitectureKernel) {
+				args = append(args, "-Xbcj", "x86")
 			}
 
 			// Create rootfs as squashfs.

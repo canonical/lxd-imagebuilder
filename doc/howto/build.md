@@ -147,6 +147,9 @@ If `--compression` is set, the tarballs will use the provided compression instea
 
 Setting `--vm` will create a `qcow2` image which is used for virtual machines.
 
+For x86 guests, split container builds with `xz` try the x86 branch filter on each SquashFS block.
+This can reduce the download size at the cost of additional build CPU time.
+
 If `--import-into-lxd` is set, the resulting image is imported into LXD.
 It basically runs `lxc image import <image>`.
 Per default, it doesn't create an alias.
